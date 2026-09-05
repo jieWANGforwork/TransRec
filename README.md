@@ -1,0 +1,138 @@
+# TransRec
+
+[![Paper](https://img.shields.io/badge/paper-APWeb--WAIM%202024-4c78a8.svg)](https://doi.org/10.1007/978-981-97-7235-3_13)
+[![arXiv](https://img.shields.io/badge/arXiv-2206.06190-b31b1b.svg)](https://arxiv.org/abs/2206.06190)
+
+Initial research code for **“TransRec: Learning Transferable Recommendation from Mixture-of-Modality Feedback”**, published at APWeb-WAIM 2024.
+
+TransRec studies transferable recommendation from sequences whose items may come from different modalities. Instead of representing users and items only through platform-specific IDs, the model encodes item content directly and learns user representations from ordered interactions. The implementation in this repository focuses on text and visual items, using BERT and ResNet-18 as item encoders and Transformer blocks as the sequential user encoder.
+
+> [!IMPORTANT]
+> This repository is an **initial research snapshot**, not a ready-to-run package. The datasets, pretrained weights, and original environment specification are not included. The current scripts also contain machine-specific paths, placeholder values, and unresolved naming/configuration inconsistencies. Complete the [reproduction checklist](#reproduction-checklist) before attempting to train or evaluate the model.
+
+## Method overview
+
+In the mixture-of-modality (MoM) setting used by the paper, each individual item has one content modality, while a user's interaction sequence may contain items from multiple modalities.
+
+The implemented pipeline contains three main parts:
+
+1. **Item encoders** convert text and image content into a shared representation space. Text items use a BERT-based encoder followed by attention and projection; visual items use ResNet-18 followed by projection.
+2. **User encoder** applies Transformer layers to the ordered sequence of item representations, with positional embeddings and optional modality embeddings.
+3. **Recommendation objective** scores candidate items with inner products between user and item representations. The training code supports binary cross-entropy or a pairwise objective.
+
+For the complete formulation, transfer settings, and experimental results, see the [published paper](https://doi.org/10.1007/978-981-97-7235-3_13) or the [arXiv version](https://arxiv.org/abs/2206.06190).
+
+## Repository structure
+
+| Path | Purpose |
+| --- | --- |
+| [`run.py`](run.py) | Original training entry point and checkpoint writer. |
+| [`test.py`](test.py) | Original full-catalog evaluation entry point. |
+| [`model.py`](model.py) | Text, visual, item, and user encoders and the `TransRec` model. |
+| [`dataloader.py`](dataloader.py) | Training dataset, negative sampling, and batch collation. |
+| [`data_test.py`](data_test.py) | Evaluation datasets and batch collation. |
+| [`preprocess.py`](preprocess.py) | Article parsing and BERT tokenization helpers. |
+| [`parameters.py`](parameters.py) | Command-line argument definitions available in this snapshot. |
+| [`paras.py`](paras.py) | Image preprocessing and the selected BERT/ResNet fine-tuning parameter sets. |
+| [`metrics_whole_torch.py`](metrics_whole_torch.py) | Ranking metrics, including HR, nDCG, AUC, MRR, and recall helpers. |
+| [`bert.py`](bert.py), [`layer.py`](layer.py) | BERT and Transformer components derived from upstream implementations. |
+| [`resnet.py`](resnet.py) | ResNet-18 implementation derived from torchvision. |
+| [`utils.py`](utils.py) | Logging, checkpoint, Horovod, and metric utilities. |
+
+## Requirements
+
+The original Python and package versions were not recorded, so exact version pins cannot be recovered from this repository. The source imports the following external packages:
+
+- Python 3
+- PyTorch and torchvision
+- Hugging Face Transformers
+- NumPy
+- TensorFlow (used by `preprocess.py` for file I/O)
+- Horovod with PyTorch support
+- Pillow
+- LMDB
+- tqdm
+- six
+- packaging
+
+The training and evaluation code was written for a CUDA-enabled, multi-GPU Horovod environment. Several code paths call CUDA or Horovod unconditionally, so CPU-only or non-Horovod execution is not supported without source changes. Install mutually compatible PyTorch, CUDA, and Horovod versions for your system; no environment lockfile or verified one-line installation command is available here.
+
+## Data and pretrained models
+
+No dataset, model checkpoint, BERT checkpoint, or ResNet checkpoint is stored in this repository. Based on the current loaders, a reproduction needs at least the following project-specific artifacts:
+
+| Artifact | Expected use in the current code |
+| --- | --- |
+| Text encoder files | A BERT-compatible tokenizer and configuration directory; the original scripts point to local Chinese BERT assets. The custom `BertModel` is constructed from configuration, so restore the intended learned weights through an adapted model-checkpoint flow. |
+| Visual encoder weights | A ResNet-18 state dictionary; `run.py` points to an ImageNet-pretrained checkpoint stored outside the repository. |
+| Text item catalog | `preprocess.py` reads whitespace-delimited records whose first two fields are interpreted as item ID and title. Adapt the parser if titles can contain whitespace or if additional fields are required. |
+| Interaction sequences | NumPy arrays loaded with `allow_pickle=True`; each record is treated as a chronological sequence of item IDs. In the current loaders, string IDs beginning with `2` are treated as text items and the remainder as visual items. |
+| Visual item array and IDs | Image tensors/arrays and their item-ID mapping. Inputs must ultimately match the ResNet-18 image format; `paras.py` defines resize, crop, and ImageNet normalization transforms. |
+| Candidate item IDs | An item list used for negative sampling and full-catalog evaluation. |
+| Evaluation masks | Per-user full-catalog masks used to exclude observed items during ranking; the current evaluation loader also references a local negative-sample array. |
+| Model checkpoint | A training checkpoint containing `model_state_dict`; optimizer state is also expected when resuming training. |
+
+Only load trusted NumPy files when `allow_pickle=True` is enabled. The exact original schemas and file locations are not documented in this snapshot, and the paper's source-domain data may be subject to privacy or copyright restrictions.
+
+### Reference experiment context
+
+The paper reports a private QQBrowser source dataset with article-title and video-thumbnail items, followed by transfer experiments on TN-mixed, TN-video, TN-text, and DouYin target datasets. These processed datasets and their split files are not included here.
+
+For the reported source-domain setup, the paper specifies Adam with a learning rate of `1e-4`, 256-dimensional item representations, a batch size of 512, four user-encoder layers, four attention heads, `3 x 224 x 224` images, and a maximum text length of 32. Training used four NVIDIA A100 GPUs with 40 GB of memory each. Treat these as paper-level reference settings rather than defaults verified against this code snapshot: for example, `run.py` currently hard-codes a batch size of 128.
+
+## Reproduction checklist
+
+The unmodified checkout is expected to fail before training. At minimum, resolve the following items for your environment:
+
+1. **Replace paths and placeholders.** Update the absolute paths and `xxx`/`XXX` placeholders in `run.py`, `test.py`, `dataloader.py`, `data_test.py`, `preprocess.py`, and `parameters.py` with your own artifact locations.
+2. **Align the argument schema.** The model and loaders reference arguments that are absent from `parameters.py`, including `article_attributes`, `use_adapter`, `use_pretrain_news_encoder`, `pretrain_news_encoder_path`, `use_pretrained`, `load_ckpt_name`, and `max_steps_per_epoch`. `preprocess.py` expects `article_attributes`, while the parser currently defines `news_attributes`.
+3. **Reconcile dataset class names.** `run.py` imports `TransRecTorchDataset` but instantiates `MFlowTorchDataset`; `dataloader.py` also references `MFlowTorchDataset` in `super(...)`. `test.py` imports capitalized dataset classes but instantiates lower-case or `MFlowTorchDataset` names, and some evaluation dataset constructors make the same lower-case references.
+4. **Restore the missing evaluation configuration.** `data_test.py` imports `parameters_m2m_nsp`, which is not included in the repository.
+5. **Use one visual-feature key.** The training collator emits `videos_item`, while `run.py` and `model.py` expect `vis_item`.
+6. **Repair preprocessing syntax and fields.** `preprocess.py` currently ends with an incomplete line continuation and does not compile. It also imports `word_tokenize`, which is absent from `utils.py`, and its abstract/body branches require fields that are not assigned by the parser as written.
+7. **Configure execution explicitly.** Replace the hard-coded `CUDA_VISIBLE_DEVICES`, decide the intended Horovod world size, and ensure rank-dependent code is consistent with that choice.
+8. **Record a reproducible experiment configuration.** Fix random seeds, dependency versions, dataset splits, checkpoint selection, and output paths before reporting results.
+
+Because these changes depend on the private artifact layout and the intended experiment, this README does not advertise a generic training command. After completing the checklist, use `run.py` as the training entry point and `test.py` as the evaluation entry point through the Horovod launcher configured for your environment.
+
+## Evaluation
+
+`test.py` performs full-catalog inner-product scoring and reports:
+
+- Hit Rate at 5 and 10 (`HR@5`, `HR@10`)
+- normalized Discounted Cumulative Gain at 5 and 10 (`nDCG@5`, `nDCG@10`)
+
+Additional metric helpers are available in `metrics_whole_torch.py`. No pretrained checkpoint, processed evaluation split, or machine-readable benchmark result is included, so the paper's reported numbers cannot be reproduced from this checkout alone.
+
+## Citation
+
+If this work is useful in your research, please cite the published version
+below. The earlier arXiv manuscript has a different author list; use the author
+list associated with the version you consulted.
+
+```bibtex
+@inproceedings{wang2024transrec,
+  author    = {Jie Wang and Fajie Yuan and Mingyue Cheng and Joemon M. Jose and
+               Chenyun Yu and Beibei Kong and Zhijin Wang and Bo Hu and Zang Li},
+  title     = {TransRec: Learning Transferable Recommendation from Mixture-of-Modality Feedback},
+  booktitle = {Web and Big Data},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {14962},
+  pages     = {193--208},
+  publisher = {Springer Nature Singapore},
+  year      = {2024},
+  doi       = {10.1007/978-981-97-7235-3_13}
+}
+```
+
+## Third-party code and license status
+
+`bert.py` and `layer.py` retain notices for code derived from the Google AI Language and Hugging Face implementations under the Apache License 2.0. `resnet.py` identifies the corresponding torchvision implementation as its source.
+
+There is currently **no repository-wide license file**. Do not assume that the repository as a whole is licensed for reuse, modification, or redistribution; the notices embedded in individual files continue to apply. For permission questions, contact the maintainer.
+
+## Questions
+
+For questions about the released code, please open a GitHub issue. For questions
+about the method or experiments, refer to the corresponding paper and its author
+contact information.

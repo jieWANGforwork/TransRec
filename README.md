@@ -8,7 +8,7 @@ Initial research code for **“TransRec: Learning Transferable Recommendation fr
 TransRec studies transferable recommendation from sequences whose items may come from different modalities. Instead of representing users and items only through platform-specific IDs, the model encodes item content directly and learns user representations from ordered interactions. The implementation in this repository focuses on text and visual items, using BERT and ResNet-18 as item encoders and Transformer blocks as the sequential user encoder.
 
 > [!IMPORTANT]
-> This repository is an **initial research snapshot**, not a ready-to-run package. The datasets, pretrained weights, and original environment specification are not included. The current scripts also contain machine-specific paths, placeholder values, and unresolved naming/configuration inconsistencies. Complete the [reproduction checklist](#reproduction-checklist) before attempting to train or evaluate the model.
+> This repository is an **initial research snapshot**, not a ready-to-run package. The datasets and original environment specification are not included. [Pretrained model weights](#pretrained-transrec-weights) are available through Google Drive. The current scripts also contain machine-specific paths, placeholder values, and unresolved naming/configuration inconsistencies. Complete the [reproduction checklist](#reproduction-checklist) before attempting to train or evaluate the model.
 
 ## Method overview
 
@@ -59,7 +59,7 @@ The training and evaluation code was written for a CUDA-enabled, multi-GPU Horov
 
 ## Data and pretrained models
 
-No dataset, model checkpoint, BERT checkpoint, or ResNet checkpoint is stored in this repository. Based on the current loaders, a reproduction needs at least the following project-specific artifacts:
+The [pretrained checkpoint](#pretrained-transrec-weights) supplies the learned model weights. The table below lists the artifacts used by the training and evaluation scripts.
 
 | Artifact | Expected use in the current code |
 | --- | --- |
@@ -70,9 +70,50 @@ No dataset, model checkpoint, BERT checkpoint, or ResNet checkpoint is stored in
 | Visual item array and IDs | Image tensors/arrays and their item-ID mapping. Inputs must ultimately match the ResNet-18 image format; `paras.py` defines resize, crop, and ImageNet normalization transforms. |
 | Candidate item IDs | An item list used for negative sampling and full-catalog evaluation. |
 | Evaluation masks | Per-user full-catalog masks used to exclude observed items during ranking; the current evaluation loader also references a local negative-sample array. |
-| Model checkpoint | A training checkpoint containing `model_state_dict`; optimizer state is also expected when resuming training. |
+| Model checkpoint | The [pretrained weights](#pretrained-transrec-weights) contain `model_state_dict`. Resuming a training run also requires its optimizer state. |
 
 Only load trusted NumPy files when `allow_pickle=True` is enabled. The exact original schemas and file locations are not documented in this snapshot, and the paper's source-domain data may be subject to privacy or copyright restrictions.
+
+### Pretrained TransRec weights
+
+Download [TransRec-weights.pt](https://drive.google.com/file/d/1BtiJg6-0RL18WpEafI1VRIm5SBvecBlh/view?usp=drive_open) from Google Drive (439.4 MiB). Google Drive access is restricted. Request access from the file page if needed.
+
+The PyTorch file contains the model state dictionary under `model_state_dict`. SHA-256 `ca87f8a23d5c44ef068b8590b90c9a469ef8b72d750186a562d666c9954e3c13`.
+
+Run the example from the repository directory after downloading the file. Use a PyTorch version with `weights_only` support.
+
+```python
+from types import SimpleNamespace
+
+import torch
+from transformers import AutoConfig
+
+from bert import BertModel
+from model import TransRec
+from resnet import resnet18
+
+args = SimpleNamespace(
+    mode="test", enable_gpu=False, enable_hvd=False,
+    num_words_title=32, num_words_abstract=50, num_words_body=50,
+    news_attributes=["title"], word_embedding_dim=768,
+    num_attention_heads=4, news_query_vector_dim=200, drop_rate=0.1,
+    news_dim=256, item_dim=256, use_pretrain_news_encoder=False,
+    hidden_size=256, user_log_length=25, use_mask_token=False,
+    use_absolute_position_embeddings=True, hidden_dropout_prob=0.1,
+    use_modal_embeddings=False, user_layers=4, use_adapter=False, use_pool=False,
+    bce=True, from_scratch=False, intermediate_size=128, hidden_act="gelu",
+    attention_probs_dropout_prob=0.1, layer_norm_eps=1e-12, is_decoder=False,
+    mim_task=True, ppratio=1, npratio=1,
+)
+
+config = AutoConfig.from_pretrained("bert-base-chinese", output_hidden_states=True)
+model = TransRec(args, BertModel(config), resnet18(pretrained=False))
+checkpoint = torch.load("TransRec-weights.pt", map_location="cpu", weights_only=True)
+model.load_state_dict(checkpoint["model_state_dict"], strict=True)
+model.eval()
+```
+
+Strict loading, article ranking on local samples, and mixed text and image inference were verified with this export.
 
 ### Reference experiment context
 
@@ -102,7 +143,7 @@ Because these changes depend on the private artifact layout and the intended exp
 - Hit Rate at 5 and 10 (`HR@5`, `HR@10`)
 - normalized Discounted Cumulative Gain at 5 and 10 (`nDCG@5`, `nDCG@10`)
 
-Additional metric helpers are available in `metrics_whole_torch.py`. No pretrained checkpoint, processed evaluation split, or machine-readable benchmark result is included, so the paper's reported numbers cannot be reproduced from this checkout alone.
+Additional metric helpers are available in `metrics_whole_torch.py`. The [pretrained checkpoint](#pretrained-transrec-weights) supports model loading and inference. Reproducing the paper's reported numbers requires the corresponding processed evaluation split and experiment settings.
 
 ## Citation
 

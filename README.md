@@ -76,7 +76,7 @@ Only load trusted NumPy files when `allow_pickle=True` is enabled. The exact ori
 
 ### Pretrained TransRec weights
 
-Download [TransRec-weights.pt](https://drive.google.com/file/d/1BtiJg6-0RL18WpEafI1VRIm5SBvecBlh/view?usp=drive_open) from Google Drive (439.4 MiB). Google Drive access is restricted. Request access from the file page if needed.
+Download [TransRec-weights.pt](https://drive.google.com/file/d/1BtiJg6-0RL18WpEafI1VRIm5SBvecBlh/view?usp=drive_open) from Google Drive (439.4 MiB). Anyone with the link can download the file.
 
 The PyTorch file contains the model state dictionary under `model_state_dict`. SHA-256 `ca87f8a23d5c44ef068b8590b90c9a469ef8b72d750186a562d666c9954e3c13`.
 

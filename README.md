@@ -59,7 +59,7 @@ The training and evaluation code was written for a CUDA-enabled, multi-GPU Horov
 
 ## Data and pretrained models
 
-The [pretrained checkpoint](#pretrained-transrec-weights) supplies the learned model weights. See [MoM dataset access](#mom-dataset-access) to request the data. The table below lists the artifacts used by the training and evaluation scripts.
+The [pretrained checkpoint](#pretrained-transrec-weights) supplies the learned model weights. The table below lists the artifacts used by the training and evaluation scripts.
 
 | Artifact | Expected use in the current code |
 | --- | --- |
@@ -114,10 +114,6 @@ model.eval()
 ```
 
 Strict loading, article ranking on local samples, and mixed text and image inference were verified with this export.
-
-### MoM dataset access
-
-Submit the [MoM dataset access request form](https://docs.google.com/forms/d/e/1FAIpQLSeQnlYQu7M9OmKjFwge0Tvi84H-PmjdpMqMVqZz8KmJ6Sb_Lw/viewform) with your contact email, name, affiliation, and intended research use. A TransRec author reviews requests and follows up by email with access information.
 
 ### Reference experiment context
 
